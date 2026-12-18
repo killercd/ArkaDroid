@@ -21,6 +21,7 @@ class HttpExchange(Base):
     response_raw: Mapped[str] = mapped_column(Text, default="")
     missing_sec_headers: Mapped[str] = mapped_column(Text, default="")
     reflecte_params: Mapped[str] = mapped_column(Text, default="")
+    replaced: Mapped[str] = mapped_column(Text, default="")
     status_code: Mapped[int] = mapped_column(Integer, index=True)
     response_size: Mapped[int] = mapped_column(Integer, default=0)
     duration_ms: Mapped[int] = mapped_column(Integer, default=0)

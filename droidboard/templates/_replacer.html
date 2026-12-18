@@ -1,0 +1,96 @@
+<section class="panel nes-container with-title replacer-panel">
+  <h2 class="title">Replacer</h2>
+
+  <p>Apply literal replacements to proxied traffic before it reaches the upstream server or browser. URL applies to requests only.</p>
+
+  <form method="post" action="{{ url_for('create_replacer_rule', project_id=project.id) }}" class="replacer-form nes-container">
+    <label>
+      <span>Search</span>
+      <input class="nes-input" type="text" name="search" required autocomplete="off">
+    </label>
+    <label>
+      <span>Replace with</span>
+      <input class="nes-input" type="text" name="replacement" autocomplete="off">
+    </label>
+    <label>
+      <span>Direction</span>
+      <select class="nes-select" name="direction" required>
+        <option value="request">Request</option>
+        <option value="response">Response</option>
+        <option value="both">Request and response</option>
+      </select>
+    </label>
+    <fieldset class="replacer-options">
+      <legend>Locations</legend>
+      <label class="nes-checkbox-label">
+        <input class="nes-checkbox" type="checkbox" name="locations" value="url" checked>
+        <span>URL</span>
+      </label>
+      <label class="nes-checkbox-label">
+        <input class="nes-checkbox" type="checkbox" name="locations" value="headers" checked>
+        <span>Headers</span>
+      </label>
+      <label class="nes-checkbox-label">
+        <input class="nes-checkbox" type="checkbox" name="locations" value="body" checked>
+        <span>Body</span>
+      </label>
+    </fieldset>
+    <fieldset class="replacer-options">
+      <legend>Matching</legend>
+      <label class="nes-checkbox-label">
+        <input class="nes-checkbox" type="checkbox" name="case_sensitive">
+        <span>Case sensitive</span>
+      </label>
+      <label class="nes-checkbox-label">
+        <input class="nes-checkbox" type="checkbox" name="enabled" checked>
+        <span>Enabled</span>
+      </label>
+    </fieldset>
+    <button class="nes-btn is-primary" type="submit">Add rule</button>
+  </form>
+
+  <div class="metric-row replacer-summary">
+    <span class="metric">rules {{ replacer_rules|length }}</span>
+    <span class="metric">enabled {{ replacer_enabled_count }}</span>
+  </div>
+
+  <div class="table-scroll">
+    <table class="nes-table is-bordered is-centered compact-table replacer-table">
+      <thead>
+        <tr>
+          <th>Status</th>
+          <th>Search</th>
+          <th>Replacement</th>
+          <th>Direction</th>
+          <th>Locations</th>
+          <th>Case</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for rule in replacer_rules %}
+          <tr>
+            <td><span class="rule-status {{ 'is-enabled' if rule.enabled else 'is-disabled' }}">{{ 'Enabled' if rule.enabled else 'Disabled' }}</span></td>
+            <td class="text-left replacer-value"><code>{{ rule.search }}</code></td>
+            <td class="text-left replacer-value"><code>{{ rule.replacement }}</code></td>
+            <td>{{ rule.direction }}</td>
+            <td>{{ rule.locations|join(', ') }}</td>
+            <td>{{ 'sensitive' if rule.case_sensitive else 'insensitive' }}</td>
+            <td>
+              <div class="button-row replacer-actions">
+                <form method="post" action="{{ url_for('toggle_replacer_rule', rule_id=rule.id, project_id=project.id) }}">
+                  <button class="nes-btn mini-btn {{ 'is-warning' if rule.enabled else 'is-success' }}" type="submit">{{ 'Disable' if rule.enabled else 'Enable' }}</button>
+                </form>
+                <form method="post" action="{{ url_for('delete_replacer_rule', rule_id=rule.id, project_id=project.id) }}" onsubmit="return confirm('Delete this replacer rule?')">
+                  <button class="nes-btn is-error mini-btn" type="submit">Delete</button>
+                </form>
+              </div>
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7">No replacer rules.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>

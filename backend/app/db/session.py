@@ -134,3 +134,5 @@ def _ensure_schema_columns() -> None:
             connection.execute(text("ALTER TABLE http_exchanges ADD COLUMN missing_sec_headers TEXT DEFAULT ''"))
         if "reflecte_params" not in columns:
             connection.execute(text("ALTER TABLE http_exchanges ADD COLUMN reflecte_params TEXT DEFAULT ''"))
+        if "replaced" not in columns:
+            connection.execute(text("ALTER TABLE http_exchanges ADD COLUMN replaced TEXT DEFAULT ''"))

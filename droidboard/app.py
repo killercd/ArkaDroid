@@ -47,6 +47,7 @@ from app.services.repeater import exchange_url, method_and_url, send_repeater_re
 from app.services.show_response import HOP_BY_HOP_HEADERS, parse_raw_response  # noqa: E402
 from app.services.proxy import proxy_controller  # noqa: E402
 from app.services.reflector import set_reflector_enabled  # noqa: E402
+from app.services.replacer import normalize_rule, normalize_rules  # noqa: E402
 
 
 METHODS = ("GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
@@ -150,6 +151,8 @@ def create_app() -> Flask:
                     context.update(_dashboard_context(db, project_id))
                 elif tab == "intercept":
                     context.update(_intercept_context(project_id))
+                elif tab == "replacer":
+                    context.update(_replacer_context(db, project_id))
                 elif tab == "mobile":
                     context.update(_mobile_context(project_id))
                 elif tab == "static-analysis":
@@ -342,6 +345,74 @@ def create_app() -> Flask:
         deleted = proxy_controller.clear_resolved_intercepts(project_id)
         flash(f"Cleared {deleted} resolved intercept items.", "success")
         return redirect(url_for("index", project_id=project_id, tab="intercept"))
+
+    @flask_app.post("/replacer/rules")
+    def create_replacer_rule():
+        project_id = _selected_project_id()
+        if project_id is None:
+            flash("Select a project.", "error")
+            return _back()
+        candidate = normalize_rule(
+            {
+                "id": secrets.token_hex(8),
+                "search": request.form.get("search", ""),
+                "replacement": request.form.get("replacement", ""),
+                "direction": request.form.get("direction", ""),
+                "case_sensitive": request.form.get("case_sensitive") == "on",
+                "locations": request.form.getlist("locations"),
+                "enabled": request.form.get("enabled") == "on",
+            }
+        )
+        if candidate is None:
+            flash("Search text, direction and at least one location are required.", "error")
+            return redirect(url_for("index", project_id=project_id, tab="replacer"))
+        with SessionLocal() as db:
+            project = db.get(Project, project_id)
+            if project is None:
+                abort(404)
+            rules = normalize_rules((project.proxy_config or {}).get("replacer_rules", []))
+            rules.append(candidate)
+            _save_replacer_rules(db, project, rules)
+        flash("Replacer rule added.", "success")
+        return redirect(url_for("index", project_id=project_id, tab="replacer"))
+
+    @flask_app.post("/replacer/rules/<rule_id>/toggle")
+    def toggle_replacer_rule(rule_id: str):
+        project_id = _selected_project_id()
+        if project_id is None:
+            flash("Select a project.", "error")
+            return _back()
+        with SessionLocal() as db:
+            project = db.get(Project, project_id)
+            if project is None:
+                abort(404)
+            rules = normalize_rules((project.proxy_config or {}).get("replacer_rules", []))
+            rule = next((item for item in rules if item["id"] == rule_id), None)
+            if rule is None:
+                abort(404)
+            rule["enabled"] = not rule["enabled"]
+            _save_replacer_rules(db, project, rules)
+            enabled = rule["enabled"]
+        flash(f"Replacer rule {'enabled' if enabled else 'disabled'}.", "success")
+        return redirect(url_for("index", project_id=project_id, tab="replacer"))
+
+    @flask_app.post("/replacer/rules/<rule_id>/delete")
+    def delete_replacer_rule(rule_id: str):
+        project_id = _selected_project_id()
+        if project_id is None:
+            flash("Select a project.", "error")
+            return _back()
+        with SessionLocal() as db:
+            project = db.get(Project, project_id)
+            if project is None:
+                abort(404)
+            rules = normalize_rules((project.proxy_config or {}).get("replacer_rules", []))
+            remaining = [item for item in rules if item["id"] != rule_id]
+            if len(remaining) == len(rules):
+                abort(404)
+            _save_replacer_rules(db, project, remaining)
+        flash("Replacer rule deleted.", "success")
+        return redirect(url_for("index", project_id=project_id, tab="replacer"))
 
     @flask_app.get("/ca/export")
     def export_ca():
@@ -1017,6 +1088,22 @@ def _proxy_listen_host(config: dict) -> str:
     if configured_host != "127.0.0.1":
         return configured_host
     return "0.0.0.0" if config.get("listen_all_interfaces") else "127.0.0.1"
+
+
+def _replacer_context(db, project_id: int) -> dict:
+    project = db.get(Project, project_id)
+    rules = normalize_rules((project.proxy_config or {}).get("replacer_rules", [])) if project else []
+    return {
+        "replacer_rules": rules,
+        "replacer_enabled_count": sum(1 for rule in rules if rule["enabled"]),
+    }
+
+
+def _save_replacer_rules(db, project: Project, rules: list[dict]) -> None:
+    normalized = normalize_rules(rules)
+    project.proxy_config = {**(project.proxy_config or {}), "replacer_rules": normalized}
+    db.commit()
+    proxy_controller.set_replacer_rules(project.id, normalized)
 
 
 def _exchanges_context(db, project_id: int) -> dict:

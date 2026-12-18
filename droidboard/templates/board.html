@@ -109,6 +109,7 @@
           <nav class="tabs">
             <a class="nes-btn {{ 'is-primary' if tab == 'exchanges' else '' }}" href="{{ url_for('index', project_id=project.id, tab='exchanges') }}">Http Exchanges</a>
             <a class="nes-btn {{ 'is-primary' if tab == 'intercept' else '' }}" href="{{ url_for('index', project_id=project.id, tab='intercept') }}">Intercept</a>
+            <a class="nes-btn {{ 'is-primary' if tab == 'replacer' else '' }}" href="{{ url_for('index', project_id=project.id, tab='replacer') }}">Replacer</a>
             <a class="nes-btn {{ 'is-primary' if tab == 'repeater' else '' }}" href="{{ url_for('index', project_id=project.id, tab='repeater') }}">Repeater</a>
             <a class="nes-btn {{ 'is-primary' if tab == 'authorize' else '' }}" href="{{ url_for('index', project_id=project.id, tab='authorize') }}">Authorize</a>
             <a class="nes-btn {{ 'is-primary' if tab == 'fuzzer' else '' }}" href="{{ url_for('index', project_id=project.id, tab='fuzzer') }}">Fuzzer</a>
@@ -119,6 +120,8 @@
             {% include "_repeater.html" %}
           {% elif tab == 'intercept' %}
             {% include "_intercept.html" %}
+          {% elif tab == 'replacer' %}
+            {% include "_replacer.html" %}
           {% elif tab == 'authorize' %}
             {% include "_authorize.html" %}
           {% elif tab == 'fuzzer' %}

@@ -16,10 +16,12 @@ from sqlalchemy.orm import Session
 from app.core.config import get_settings
 from app.db.session import SessionLocal
 from app.models.http import HttpExchange
+from app.models.projects import Project
 from app.services.authorize import run_authorize_replays
 from app.services.call_logger import log_call
 from app.services.ca import ensure_ca, ensure_host_certificate
 from app.services.reflector import run_reflector_replays
+from app.services.replacer import apply_request_replacements, apply_response_replacements, normalize_rules
 from app.services.repeater import format_raw_request, parse_raw_request
 from app.services.security_headers import missing_owasp_security_headers
 
@@ -81,6 +83,8 @@ class ProxyController:
         self._intercept_next_id = 1
         self._intercept_items: list[InterceptItem] = []
         self._intercept_condition = threading.Condition()
+        self._replacer_rules: dict[int, list[dict]] = {}
+        self._replacer_lock = threading.RLock()
 
     def open_project(
         self,
@@ -96,7 +100,18 @@ class ProxyController:
             self.state.listen_host = listen_host
         if invisible_proxy is not None:
             self.state.invisible_proxy = invisible_proxy
+        project = db.get(Project, project_id)
+        config = (project.proxy_config or {}) if project is not None else {}
+        self.set_replacer_rules(project_id, config.get("replacer_rules", []))
         return self.state
+
+    def set_replacer_rules(self, project_id: int, rules: list[dict]) -> None:
+        with self._replacer_lock:
+            self._replacer_rules[project_id] = normalize_rules(rules)
+
+    def replacer_rules(self, project_id: int) -> list[dict]:
+        with self._replacer_lock:
+            return [dict(rule, locations=list(rule["locations"])) for rule in self._replacer_rules.get(project_id, [])]
 
     def set_invisible_proxy(self, enabled: bool) -> ProxyState:
         self.state.invisible_proxy = enabled
@@ -262,11 +277,14 @@ class ProxyController:
             )
         else:
             intercepted_headers = dict(handler.headers)
-        outbound_headers = {
-            key: value
-            for key, value in intercepted_headers.items()
-            if key.lower() not in {"proxy-connection", "connection", "host", "accept-encoding", "content-length"}
-        }
+        original_host = self._header_value(intercepted_headers, "Host")
+        target_url, intercepted_headers, body, request_replaced = apply_request_replacements(
+            self.replacer_rules(self.state.active_project_id),
+            target_url,
+            intercepted_headers,
+            body,
+        )
+        outbound_headers = self._outbound_headers(intercepted_headers, original_host)
 
         try:
             response = httpx.request(
@@ -297,9 +315,12 @@ class ProxyController:
                 )
             else:
                 status_code = response.status_code
+            response_headers, response_body, response_replaced = apply_response_replacements(
+                self.replacer_rules(self.state.active_project_id), response_headers, response_body
+            )
             handler.send_response(status_code)
             for key, value in response_headers.items():
-                if key.lower() not in {"transfer-encoding", "content-encoding", "connection"}:
+                if key.lower() not in {"transfer-encoding", "content-encoding", "connection", "content-length"}:
                     handler.send_header(key, value)
             handler.send_header("Content-Length", str(len(response_body)))
             handler.end_headers()
@@ -309,6 +330,7 @@ class ProxyController:
             response_body = str(exc).encode()
             response_headers = {}
             status_code = 502
+            response_replaced = False
             handler.send_error(502, str(exc))
 
         duration_ms = int((perf_counter() - started) * 1000)
@@ -322,6 +344,7 @@ class ProxyController:
             response_body=response_body,
             status_code=status_code,
             duration_ms=duration_ms,
+            replaced=self._replaced_directions(request_replaced, response_replaced),
         )
 
     def _handle_connect(self, handler: BaseHTTPRequestHandler) -> None:
@@ -523,11 +546,11 @@ class ProxyController:
                 method, url, intercepted_headers, body = self._parse_intercepted_request(decision.raw, method, url)
             else:
                 intercepted_headers = headers
-            outbound_headers = {
-                key: value
-                for key, value in intercepted_headers.items()
-                if key.lower() not in {"host", "connection", "proxy-connection", "accept-encoding", "content-length"}
-            }
+            original_host = self._header_value(intercepted_headers, "Host")
+            url, intercepted_headers, body, request_replaced = apply_request_replacements(
+                self.replacer_rules(project_id), url, intercepted_headers, body
+            )
+            outbound_headers = self._outbound_headers(intercepted_headers, original_host)
 
             try:
                 response = httpx.request(
@@ -558,23 +581,28 @@ class ProxyController:
                     )
                 else:
                     status_code = response.status_code
+                response_headers, response_body, response_replaced = apply_response_replacements(
+                    self.replacer_rules(project_id), response_headers, response_body
+                )
                 self._write_tls_http_response(tls_socket, version, status_code, response_headers, response_body)
             except httpx.HTTPError as exc:
                 response_body = str(exc).encode()
                 response_headers = {"Content-Type": "text/plain"}
                 self._write_tls_http_response(tls_socket, version, 502, response_headers, response_body)
                 status_code = 502
+                response_replaced = False
 
             self._persist_exchange(
                 project_id=project_id,
                 method=method,
                 url=url,
-                request_headers=headers,
+                request_headers=intercepted_headers,
                 request_body=body,
                 response_headers=response_headers,
                 response_body=response_body,
                 status_code=status_code,
                 duration_ms=int((perf_counter() - started) * 1000),
+                replaced=self._replaced_directions(request_replaced, response_replaced),
             )
 
             if headers.get("Connection", "").lower() == "close":
@@ -746,6 +774,15 @@ class ProxyController:
                 return value
         return ""
 
+    def _outbound_headers(self, headers: dict[str, str], original_host: str) -> dict[str, str]:
+        current_host = self._header_value(headers, "Host")
+        return {
+            key: value
+            for key, value in headers.items()
+            if key.lower() not in {"proxy-connection", "connection", "accept-encoding", "content-length"}
+            and (key.lower() != "host" or current_host != original_host)
+        }
+
     def _parse_intercepted_response(
         self,
         raw: str,
@@ -778,6 +815,7 @@ class ProxyController:
         response_body: bytes,
         status_code: int,
         duration_ms: int,
+        replaced: str = "",
     ) -> None:
         parsed = urlsplit(url)
         response_header_lines = "\n".join(f"{key}: {value}" for key, value in response_headers.items())
@@ -798,6 +836,7 @@ class ProxyController:
                 response_raw=response_raw,
                 missing_sec_headers=missing_sec_headers,
                 reflecte_params="",
+                replaced=replaced,
                 status_code=status_code,
                 response_size=len(response_body),
                 duration_ms=duration_ms,
@@ -857,6 +896,14 @@ class ProxyController:
             db.commit()
         finally:
             db.close()
+
+    def _replaced_directions(self, request_replaced: bool, response_replaced: bool) -> str:
+        directions = []
+        if request_replaced:
+            directions.append("request")
+        if response_replaced:
+            directions.append("response")
+        return ",".join(directions)
 
 
 proxy_controller = ProxyController()

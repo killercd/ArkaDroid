@@ -54,6 +54,7 @@
           <th>{{ sort_header('host', 'Host') }}</th>
           <th>{{ sort_header('path', 'Path') }}</th>
           <th>{{ sort_header('status', 'Status') }}</th>
+          <th>Replaced</th>
           <th>{{ sort_header('reflected', 'Reflected') }}</th>
           <th>Repeater</th>
           <th>Fuzzer</th>
@@ -68,6 +69,13 @@
             <td class="text-left">{{ row.host }}:{{ row.port }}</td>
             <td class="text-left path-cell">{{ row.path }}{% if row.query %}?{{ row.query }}{% endif %}</td>
             <td>{{ row.status_code }}</td>
+            <td>
+              {% if row.replaced %}
+                <span class="replaced-flag" title="Modified {{ row.replaced }}">Replaced</span>
+              {% else %}
+                -
+              {% endif %}
+            </td>
             <td class="text-left tiny-cell">{{ row.reflecte_params or '-' }}</td>
             <td>
               <form method="post" action="{{ url_for('exchange_to_repeater', exchange_id=row.id) }}">
@@ -81,7 +89,7 @@
             </td>
           </tr>
           <tr class="raw-row">
-            <td colspan="9">
+            <td colspan="10">
               <details class="async-raw-details" data-raw-url="{{ url_for('raw_exchange', source_type='http-exchange', source_id=row.id, project_id=project.id) }}">
                 <summary>Raw request / response</summary>
                 <div class="async-raw-body"><p class="dashboard-analysis-empty">Open to load request and response.</p></div>
@@ -103,7 +111,7 @@
             </td>
           </tr>
         {% else %}
-          <tr><td colspan="9">No requests.</td></tr>
+          <tr><td colspan="10">No requests.</td></tr>
         {% endfor %}
       </tbody>
     </table>

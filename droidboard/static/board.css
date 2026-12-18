@@ -876,6 +876,71 @@ pre {
   margin-top: 12px;
 }
 
+.replacer-form {
+  align-items: end;
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  margin-bottom: 16px;
+}
+
+.replacer-form > label {
+  display: grid;
+  gap: 5px;
+}
+
+.replacer-options {
+  align-items: center;
+  border: 1px solid var(--border);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 74px;
+  padding: 8px 12px 12px;
+}
+
+.replacer-options legend {
+  padding: 0 5px;
+}
+
+.replacer-summary {
+  margin-top: 6px;
+}
+
+.replacer-table {
+  min-width: 980px;
+}
+
+.replacer-value {
+  max-width: 280px;
+  overflow-wrap: anywhere;
+}
+
+.replacer-actions {
+  flex-wrap: nowrap;
+}
+
+.rule-status,
+.replaced-flag {
+  border-radius: 999px;
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 800;
+  padding: 4px 8px;
+  white-space: nowrap;
+}
+
+.rule-status.is-enabled,
+.replaced-flag {
+  background: #d3f9d8;
+  color: #155724;
+}
+
+.rule-status.is-disabled {
+  background: #e9ecef;
+  color: #495057;
+}
+
 .curl-output {
   margin-top: 4px;
 }

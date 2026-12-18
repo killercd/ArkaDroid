@@ -2,7 +2,7 @@
 
 ArkaDroid is a Python security testing application with a Flask web interface
 and a Windows desktop launcher. It includes project management, an HTTP/HTTPS
-proxy, traffic inspection, Repeater, Authorize, Reflector, Fuzzer, mobile tools,
+proxy, traffic inspection, Replacer, Repeater, Authorize, Reflector, Fuzzer, mobile tools,
 and static analysis. The backend lives in `backend/app`; templates and static
 assets live in `droidboard`. No separate frontend build is required.
 
@@ -21,6 +21,13 @@ Repeater lets you edit and resend individual HTTP requests, compare their
 responses, and forward selected requests to other testing tools.
 
 ![DroidBoard Repeater request and response editor](imgs/repeater.png)
+
+### Replacer
+
+Replacer applies ordered literal substitutions to proxied requests, responses,
+or both. Rules can target URLs, headers, and text bodies independently, support
+case-sensitive or case-insensitive matching, and can be enabled or disabled per
+project. Modified traffic is marked `Replaced` in HTTP Exchanges.
 
 ### Dashboard
 
@@ -260,6 +267,8 @@ target. The bypass behavior depends on the script and must be verified in the ap
 
 Persistence uses SQLite through SQLAlchemy. Intercepted requests are stored in
 `http_exchanges`; relevant application calls are stored in `call_logs`.
+Replacer rules are stored in each project's proxy configuration, and the
+request/response direction modified by a rule is recorded on the exchange.
 
 Authorize plugin replays are stored in `authorize_exchanges`, separate from the
 main HTTP history.
